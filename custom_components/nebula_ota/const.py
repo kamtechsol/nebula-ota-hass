@@ -38,3 +38,26 @@ SCAN_INTERVAL = 300  # seconds between automatic library rescans
 CACHE_FILE = ".nebula_ota_cache.json"  # sha256 cache inside builds_dir
 
 SIGNAL_BUILDS_CHANGED = f"{DOMAIN}_builds_changed"
+
+# --- Automatic downloads (fetch.py / releases.py) ---------------------------
+DATA_FETCHER = "fetcher"
+CONF_AUTO = "auto_download"
+CONF_AUTO_CHANNEL = "auto_channel"
+CONF_CHECK_HOURS = "check_hours"
+CONF_DL_APP = "download_app"
+CONF_DL_OS = "download_os"
+CONF_KEEP = "keep"
+DEFAULTS = {
+    CONF_AUTO: True,
+    CONF_AUTO_CHANNEL: "stable",
+    CONF_CHECK_HOURS: "6",
+    CONF_DL_APP: True,
+    # Off until Nebula OS builds are signed with release keys.
+    CONF_DL_OS: False,
+    CONF_KEEP: "2",
+}
+# Where Nebula releases are published (must be a public repo).
+RELEASES_REPO = "kamtechsol/nebula-releases"
+RELEASES_API = f"https://api.github.com/repos/{RELEASES_REPO}/releases?per_page=30"
+AUTO_FILE = ".nebula_ota_auto.json"  # which library files automatic downloads own
+FIRST_CHECK_DELAY = 90  # seconds after start-up

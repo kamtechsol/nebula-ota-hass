@@ -20,12 +20,55 @@
   "options": {
     "step": {
       "init": {
-        "title": "Nebula OTA",
+        "title": "Nebula OTA options",
+        "description": "Updates for every Nebula panel linked to this Home Assistant.\n\n**Automatic downloads:** {auto}\n**Last checked:** {last}\n**Panels will see:** {see}",
+        "menu_options": {
+          "auto": "Automatic downloads",
+          "library": "Build library",
+          "advanced": "Advanced"
+        }
+      },
+      "auto": {
+        "title": "Automatic downloads",
+        "description": "Home Assistant fetches new Nebula releases and keeps them here. Your panels still ask before installing anything.",
         "data": {
-          "builds_dir": "Build directory (absolute, or relative to the config folder)",
-          "base_url": "Base URL for download links (blank = auto-detect)",
-          "token": "Shared secret required as ?token= on the feed and downloads (blank = open on the LAN)",
-          "channel": "Default channel (romtype) for builds with no sidecar"
+          "auto_download": "Download new releases automatically",
+          "auto_channel": "Channel",
+          "check_hours": "Check for new releases",
+          "download_app": "Nebula panel app",
+          "download_os": "Nebula OS",
+          "keep": "Keep"
+        },
+        "data_description": {
+          "auto_download": "Turn off to add builds only by hand.",
+          "auto_channel": "Beta gets releases first and may have rough edges.",
+          "download_app": "About 75 MB per release.",
+          "download_os": "About 500 MB per release. Only for panels running Nebula OS.",
+          "keep": "Older downloads are deleted. Builds you added by hand are never deleted."
+        }
+      },
+      "library": {
+        "title": "Build library",
+        "description": "{library}",
+        "data": {
+          "check_now": "Check for new releases now"
+        },
+        "data_description": {
+          "check_now": "Runs when you press Submit."
+        }
+      },
+      "advanced": {
+        "title": "Advanced",
+        "data": {
+          "builds_dir": "Build folder",
+          "base_url": "Download link address",
+          "token": "Access key (optional)",
+          "channel": "Channel for builds added by hand"
+        },
+        "data_description": {
+          "builds_dir": "Inside your config folder unless it starts with /. Drop builds here by hand, one folder per device.",
+          "base_url": "Leave blank to use this Home Assistant's own address.",
+          "token": "Panels must send this to see updates. Leave blank to allow any panel on your network."
         }
       }
     }
@@ -34,6 +77,10 @@
     "rescan": {
       "name": "Rescan build library",
       "description": "Re-read the Nebula OTA build directory now."
+    },
+    "check_releases": {
+      "name": "Check for new Nebula releases",
+      "description": "Look for new published Nebula releases now and download any the automatic-download settings ask for."
     }
   }
 }

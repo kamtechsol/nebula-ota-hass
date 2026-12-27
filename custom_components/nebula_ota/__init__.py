@@ -17,12 +17,21 @@ import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
 
 from .const import (
+    CONF_AUTO,
+    CONF_AUTO_CHANNEL,
+    CONF_CHECK_HOURS,
+    CONF_DL_APP,
+    CONF_DL_OS,
+    CONF_KEEP,
+    DATA_FETCHER,
+    DEFAULTS,
+    FIRST_CHECK_DELAY,
     CONF_BASE_URL,
     CONF_BUILDS_DIR,
     CONF_CHANNEL,
@@ -35,6 +44,7 @@ from .const import (
     SCAN_INTERVAL,
     SIGNAL_BUILDS_CHANGED,
 )
+from .fetch import ReleaseFetcher
 from .http import async_register_http
 from .store import BuildStore
 
@@ -45,7 +55,7 @@ PLATFORMS: list[Platform] = [Platform.SENSOR]
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Nebula OTA from a config entry."""
     domain_data = hass.data.setdefault(DOMAIN, {})
-    cfg = {**entry.data, **entry.options}
+    cfg = {**DEFAULTS, **entry.data, **entry.options}
 
     raw_dir = cfg.get(CONF_BUILDS_DIR) or DEFAULT_BUILDS_DIR
     builds_dir = raw_dir if os.path.isabs(raw_dir) else hass.config.path(raw_dir)
@@ -78,6 +88,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass, _rescan, timedelta(seconds=SCAN_INTERVAL)
     )
 
+    fetcher = ReleaseFetcher(
+        hass, store,
+        beta=cfg[CONF_AUTO_CHANNEL] == "beta",
+        want_app=bool(cfg[CONF_DL_APP]),
+        want_os=bool(cfg[CONF_DL_OS]),
+        keep=int(cfg[CONF_KEEP]),
+    )
+    await fetcher.async_load()
+    entry_store[DATA_FETCHER] = fetcher
+    if cfg[CONF_AUTO]:
+        @callback
+        def _check(_now=None) -> None:
+            entry.async_create_background_task(hass, fetcher.async_check(), "nebula_ota release check")
+        entry.async_on_unload(async_track_time_interval(
+            hass, _check, timedelta(hours=int(cfg[CONF_CHECK_HOURS]))))
+        entry.async_on_unload(async_call_later(hass, FIRST_CHECK_DELAY, _check))
+
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     return True
@@ -107,3 +134,10 @@ def _register_services(hass: HomeAssistant) -> None:
             async_dispatcher_send(hass, SIGNAL_BUILDS_CHANGED)
 
     hass.services.async_register(DOMAIN, "rescan", _rescan, schema=vol.Schema({}))
+
+    async def _check_releases(_call: ServiceCall) -> None:
+        for data in list(hass.data.get(DOMAIN, {}).values()):
+            if isinstance(data, dict) and (fetcher := data.get(DATA_FETCHER)):
+                await fetcher.async_check()
+
+    hass.services.async_register(DOMAIN, "check_releases", _check_releases, schema=vol.Schema({}))

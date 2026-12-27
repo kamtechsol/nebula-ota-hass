@@ -3,3 +3,8 @@ rescan:
   description: >
     Re-read the Nebula OTA build directory now instead of waiting for the
     5-minute automatic scan. Run this after dropping a new signed zip in.
+check_releases:
+  name: Check for new Nebula releases
+  description: >
+    Look for new published Nebula releases now and download any that the
+    automatic-download settings ask for.
