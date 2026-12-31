@@ -18,10 +18,12 @@ from pathlib import Path
 
 from homeassistant.core import HomeAssistant
 
-from .const import CACHE_FILE, DEFAULT_CHANNEL, FILENAME_RE
+from .const import APP_FILENAME_RE, CACHE_FILE, DEFAULT_CHANNEL, FILENAME_RE
+from .signed import for_channel, for_serials, version_key
 
 _LOGGER = logging.getLogger(__name__)
 _FN = re.compile(FILENAME_RE)
+_APP_FN = re.compile(APP_FILENAME_RE)
 
 
 @dataclass(slots=True)
@@ -34,6 +36,7 @@ class Build:
     version: str
     romtype: str
     sha256: str
+    notes: str = ""
 
     def as_feed_entry(self, base_url: str, token: str | None) -> dict:
         url = f"{base_url}/api/nebula_ota/download/{self.device}/{self.filename}"
@@ -47,6 +50,7 @@ class Build:
             "size": self.size,
             "url": url,
             "version": self.version,
+            "changelog": self.notes,
         }
 
 
@@ -60,6 +64,12 @@ class BuildStore:
         self._builds: dict[str, list[Build]] = {}  # device -> newest-first
         self._cache: dict[str, dict] = {}
         self._last_scan = 0.0
+        # What the signed list allows here. Set by the fetcher; a build that isn't on it is only offered
+        # when "Offer builds copied in by hand" is on.
+        self.doc: dict = {"builds": [], "recalled": []}
+        self.channel = "stable"
+        self.allow_dev = False
+        self.allow_manual = False
 
     # ------------------------------------------------------------------ scan
 
@@ -109,27 +119,31 @@ class BuildStore:
         size, mtime = st.st_size, int(st.st_mtime)
         meta = self._sidecar(zp)
 
-        sha = meta.get("id") or meta.get("sha256")
+        # Always the file's own hash. A sidecar sitting next to it proves nothing.
         cached = self._cache.get(zp.name)
-        if not sha:
-            if cached and cached.get("size") == size and cached.get("mtime") == mtime:
-                sha = cached["sha256"]
-            else:
-                sha = _sha256(zp)
+        if cached and cached.get("size") == size and cached.get("mtime") == mtime:
+            sha = cached["sha256"]
+        else:
+            sha = _sha256(zp)
         self._cache[zp.name] = {"size": size, "mtime": mtime, "sha256": sha}
 
-        m = _FN.match(zp.name)
-        version = meta.get("version") or (m.group("version") if m else time.strftime(
-            "%Y%m%d", time.localtime(mtime)))
+        if m := _APP_FN.match(zp.name):  # the way the panel says its own version
+            named = f"{m['version']} build {m['code']}"
+        elif m := _FN.match(zp.name):
+            named = m["version"]
+        else:
+            named = time.strftime("%Y%m%d", time.localtime(mtime))
+        version = meta.get("version") or named
         return Build(
             device=device,
             filename=zp.name,
             path=str(zp),
-            size=int(meta.get("size") or size),
+            size=size,
             datetime=int(meta.get("datetime") or mtime),
             version=version,
             romtype=str(meta.get("romtype") or self._default_channel),
             sha256=sha,
+            notes=str(meta.get("changelog") or "")[:2000],
         )
 
     @staticmethod
@@ -164,28 +178,35 @@ class BuildStore:
     def devices(self) -> list[str]:
         return sorted(self._builds)
 
-    def builds_for(self, device: str, channel: str | None = None) -> list[Build]:
-        builds = self._builds.get(device, [])
-        if channel and channel.lower() not in ("nightly", "unofficial", ""):
-            matched = [b for b in builds if b.romtype.lower() == channel.lower()]
-            if matched:
-                return matched
-            if builds:
-                _LOGGER.debug(
-                    "nebula_ota: no %s builds for %s; serving all %d",
-                    channel, device, len(builds),
-                )
-        return builds
+    def on_disk(self, device: str) -> list[Build]:
+        return self._builds.get(device, [])
 
-    def latest(self, device: str, channel: str | None = None) -> Build | None:
-        b = self.builds_for(device, channel)
+    def builds_for(self, device: str, serial: str | None = None) -> list[Build]:
+        """What one panel may be offered, newest version first."""
+        listed = {b["sha256"]: b for b in for_channel(self.doc, self.channel)}
+        if serial and self.allow_dev:
+            listed |= {b["sha256"]: b for b in for_serials(self.doc, {serial})}
+        known = {b["sha256"] for b in self.doc["builds"]} | set(self.doc["recalled"])
+        out = []
+        for f in self.on_disk(device):
+            if (b := listed.get(f.sha256)) and b["device"] == device:
+                f.version, f.notes, f.romtype, f.datetime = b["version"], b["notes"], b["channel"], b["datetime"]
+                out.append(f)
+            elif self.allow_manual and f.sha256 not in known:
+                out.append(f)
+        return sorted(out, key=lambda x: version_key(x.version), reverse=True)
+
+    def latest(self, device: str) -> Build | None:
+        b = self.builds_for(device)
         return b[0] if b else None
 
     def get(self, device: str, filename: str) -> Build | None:
         if "/" in filename or "\\" in filename or filename.startswith("."):
             return None
-        for b in self._builds.get(device, []):
-            if b.filename == filename:
+        gone = set(self.doc["recalled"])
+        listed = {b["sha256"] for b in self.doc["builds"]} - gone
+        for b in self.on_disk(device):
+            if b.filename == filename and (b.sha256 in listed or (self.allow_manual and b.sha256 not in gone)):
                 return b
         return None
 

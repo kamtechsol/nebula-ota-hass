@@ -37,14 +37,18 @@
           "check_hours": "Check for new releases",
           "download_app": "Nebula panel app",
           "download_os": "Nebula OS",
-          "keep": "Keep"
+          "keep": "Keep",
+          "download_code": "Download code",
+          "share_health": "Share panel health with Nebula"
         },
         "data_description": {
           "auto_download": "Turn off to add builds only by hand.",
-          "auto_channel": "Beta gets releases first and may have rough edges.",
+          "auto_channel": "Beta gets releases first and may have rough edges. Test is for development panels.",
           "download_app": "About 75 MB per release.",
           "download_os": "About 500 MB per release. Only for panels running Nebula OS.",
-          "keep": "Older downloads are deleted. Builds you added by hand are never deleted."
+          "keep": "Older downloads are deleted. Builds you added by hand are never deleted.",
+          "download_code": "From whoever set up your panels.",
+          "share_health": "Passes on diagnostic data from panels where someone agreed to it. Turn off to send nothing from this home, whatever a panel says."
         }
       },
       "library": {
@@ -63,12 +67,16 @@
           "builds_dir": "Build folder",
           "base_url": "Download link address",
           "token": "Access key (optional)",
-          "channel": "Channel for builds added by hand"
+          "channel": "Channel for builds added by hand",
+          "allow_dev": "Accept development builds",
+          "allow_manual": "Offer builds copied in by hand"
         },
         "data_description": {
           "builds_dir": "Inside your config folder unless it starts with /. Drop builds here by hand, one folder per device.",
           "base_url": "Leave blank to use this Home Assistant's own address.",
-          "token": "Panels must send this to see updates. Leave blank to allow any panel on your network."
+          "token": "Panels must send this to see updates. Leave blank to allow any panel on your network.",
+          "allow_dev": "Lets Nebula send an unfinished build to one of your panels by its serial number. The panel still asks first. That panel must share diagnostic data.",
+          "allow_manual": "These skip every Nebula check. Only for a test bench."
         }
       }
     }

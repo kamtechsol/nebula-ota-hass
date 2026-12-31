@@ -15,16 +15,23 @@ from homeassistant.helpers.selector import (
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
 )
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_ALLOW_DEV,
+    CONF_ALLOW_MANUAL,
     CONF_AUTO,
     CONF_AUTO_CHANNEL,
     CONF_CHECK_HOURS,
+    CONF_CODE,
     CONF_DL_APP,
     CONF_DL_OS,
     CONF_KEEP,
+    CONF_SHARE_HEALTH,
     DATA_FETCHER,
     DATA_STORE,
     DEFAULTS,
@@ -36,7 +43,7 @@ from .const import (
     DEFAULT_CHANNEL,
     DOMAIN,
 )
-from .releases import APP_DEVICE
+from .signed import APP_DEVICE
 
 
 def _schema(defaults: dict[str, Any]) -> vol.Schema:
@@ -114,7 +121,8 @@ class NebulaOtaOptionsFlow(OptionsFlow):
         see = []
         if store:
             for dev in store.devices():
-                b = store.latest(dev)
+                if not (b := store.latest(dev)):
+                    continue
                 see.append(f"Nebula {b.version}" if dev == APP_DEVICE else f"Nebula OS {b.version}")
         return self.async_show_menu(
             step_id="init",
@@ -129,13 +137,17 @@ class NebulaOtaOptionsFlow(OptionsFlow):
         o = self._opts
         return self.async_show_form(step_id="auto", data_schema=vol.Schema({
             vol.Required(CONF_AUTO, default=o[CONF_AUTO]): bool,
-            vol.Required(CONF_AUTO_CHANNEL, default=o[CONF_AUTO_CHANNEL]): _pick([("stable", "Stable"), ("beta", "Beta")]),
+            vol.Optional(CONF_CODE, description={"suggested_value": o[CONF_CODE]}, default=""):
+                TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+            vol.Required(CONF_AUTO_CHANNEL, default=o[CONF_AUTO_CHANNEL]): _pick(
+                [("stable", "Stable"), ("beta", "Beta"), ("test", "Test")]),
             vol.Required(CONF_CHECK_HOURS, default=str(o[CONF_CHECK_HOURS])): _pick(
                 [("1", "Every hour"), ("3", "Every 3 hours"), ("6", "Every 6 hours"), ("12", "Every 12 hours"), ("24", "Once a day")]),
             vol.Required(CONF_DL_APP, default=o[CONF_DL_APP]): bool,
             vol.Required(CONF_DL_OS, default=o[CONF_DL_OS]): bool,
             vol.Required(CONF_KEEP, default=str(o[CONF_KEEP])): _pick(
                 [("1", "Last release of each"), ("2", "Last 2 releases of each"), ("3", "Last 3 releases of each"), ("5", "Last 5 releases of each")]),
+            vol.Required(CONF_SHARE_HEALTH, default=o[CONF_SHARE_HEALTH]): bool,
         }))
 
     async def async_step_library(self, user_input: dict[str, Any] | None = None) -> FlowResult:
@@ -148,11 +160,11 @@ class NebulaOtaOptionsFlow(OptionsFlow):
         lines = []
         for dev in (store.devices() if store else []):
             lines.append(f"**{'Panel app' if dev == APP_DEVICE else f'Nebula OS ({dev})'}**")
-            for i, b in enumerate(store.builds_for(dev)):
+            for b in store.on_disk(dev):
                 auto = fetcher.is_auto(dev, b.filename) if fetcher else None
                 how = f"downloaded · {auto['channel'].title()}" if auto else "added by hand"
                 name = f"Nebula {b.version}" if dev == APP_DEVICE else b.version
-                lines.append(f"{'✅' if i == 0 else '⬜'} {name} — {'newest · ' if i == 0 else ''}{how} · {_mb(b.size)}")
+                lines.append(f"{name} — {how} · {_mb(b.size)}")
             lines.append("")
         if fetcher and fetcher.last_check:
             lines.append(f"**Last check:** {'✅' if fetcher.last_ok else '⚠️'} {_when(fetcher.last_check)} — {fetcher.last_result}")
@@ -168,4 +180,7 @@ class NebulaOtaOptionsFlow(OptionsFlow):
         if user_input is not None:
             self._opts.update(user_input)
             return self._save()
-        return self.async_show_form(step_id="advanced", data_schema=_schema(self._opts))
+        return self.async_show_form(step_id="advanced", data_schema=_schema(self._opts).extend({
+            vol.Required(CONF_ALLOW_DEV, default=self._opts[CONF_ALLOW_DEV]): bool,
+            vol.Required(CONF_ALLOW_MANUAL, default=self._opts[CONF_ALLOW_MANUAL]): bool,
+        }))

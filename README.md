@@ -30,32 +30,23 @@ Copy `custom_components/nebula_ota/` into `<config>/custom_components/` and rest
 
 ## Configure
 
-| Field | Default | Notes |
-|---|---|---|
-| Build directory | `nebula_ota/builds` (under the config dir) | Layout: `builds_dir/<device>/<zip>` |
-| Base URL | auto-detect | Used to build the `url` in the feed. Set this if HA can't detect its own external URL. |
-| Token | *(blank)* | If set, the feed and downloads require `?token=<value>`. The token is baked into the `url` the feed returns, so the Updater carries it automatically. |
-| Channel | `internal` | `romtype` for any zip without a sidecar. |
+Press **Configure** on the integration.
 
-## Publishing a build
+| Page | What it does |
+|---|---|
+| **Automatic downloads** | Paste your **download code** (from whoever set up your panels), choose a channel, and Home Assistant fetches new builds by itself. |
+| **Build library** | What's downloaded, and a check-now switch. |
+| **Advanced** | Build folder, link address, an optional shared secret, and two switches for test benches. |
 
-From the build box, after signing (see `nebula-control` →
-`os/vendor/nebula/security/README.md`):
+## How a build gets here
 
-```bash
-# copy the signed zip into the library
-mkdir -p /config/nebula_ota/builds/checkers
-cp nebula-cosmos-aether-0.2-checkers.zip /config/nebula_ota/builds/checkers/
+Home Assistant reads a list of approved builds from Nebula's download site and checks its Ed25519 signature against
+the two public keys in `const.py`. It downloads only what that list names, and throws away any file whose size or
+SHA-256 is different. An expired, older or unsigned list changes nothing. A recalled build is deleted and no longer offered.
+Panels still ask before installing.
 
-# optional sidecar with authoritative metadata (else it's derived)
-cat > /config/nebula_ota/builds/checkers/nebula-cosmos-aether-0.2-checkers.zip.json <<'EOF'
-{ "version": "0.2", "romtype": "internal", "datetime": 1725400000,
-  "id": "<sha256>", "size": 412000000 }
-EOF
-```
-
-Then either wait 5 minutes or call **`nebula_ota.rescan`**. `vendor/nebula/tools/publish-ota.sh`
-can do the copy + sidecar + `scp` for you.
+A build copied into the folder by hand isn't offered unless **Offer builds copied in by hand** is on. That skips every
+check, so use it only on a test bench.
 
 ## On the ROM side
 
@@ -79,6 +70,7 @@ Point it at this integration instead:
   `filename` / `channel` / `size_mb` / `sha256` / `published` / `count`
   attributes. Trigger a phone notification off a state change.
 - `nebula_ota.rescan` — re-read the library now.
+- `nebula_ota.check_releases` — look for new builds now.
 
 ## Feed format
 
@@ -91,5 +83,5 @@ Point it at this integration instead:
 } ] }
 ```
 
-Newest first. The Updater offers any entry whose `datetime` is newer than the
+Newest version first. The Updater offers any entry whose `datetime` is newer than the
 running build.
